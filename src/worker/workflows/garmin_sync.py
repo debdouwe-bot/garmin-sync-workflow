@@ -53,13 +53,49 @@ def _fetch_impl(days_back: int) -> dict:
             for day in _daterange(start, end)
         }
 
+        # Per-activity detail: full activity record and structured workout steps.
+        # Failures for a single activity must not break the whole sync.
+        activity_details = {}
+        activity_workouts = {}
+        for activity in activities or []:
+            activity_id = activity.get("activityId") or activity.get("activity_id")
+            if not activity_id:
+                continue
+            try:
+                activity_details[str(activity_id)] = client.get_activity(activity_id)
+            except Exception:
+                logger.exception("get_activity failed for %s", activity_id)
+            try:
+                activity_workouts[str(activity_id)] = client.get_activity_workouts(
+                    activity_id
+                )
+            except Exception:
+                logger.exception("get_activity_workouts failed for %s", activity_id)
+
+        # Extra daily health signals (best effort per day).
+        daily_hrv = {}
+        daily_vo2_max = {}
+        for day in _daterange(start, end):
+            try:
+                daily_hrv[day.isoformat()] = client.get_daily_hrv(day.isoformat())
+            except Exception:
+                logger.exception("get_daily_hrv failed for %s", day.isoformat())
+            try:
+                daily_vo2_max[day.isoformat()] = client.get_daily_vo2_max(day.isoformat())
+            except Exception:
+                logger.exception("get_daily_vo2_max failed for %s", day.isoformat())
+
     return {
         "fetched_at": date.today().isoformat(),
         "range": {"start": start.isoformat(), "end": end.isoformat()},
         "activities": activities,
+        "activity_details": activity_details,
+        "activity_workouts": activity_workouts,
         "daily_summaries": daily_summaries,
         "sleep_summaries": sleep_summaries,
         "daily_heart_rate": daily_heart_rate,
+        "daily_hrv": daily_hrv,
+        "daily_vo2_max": daily_vo2_max,
     }
 
 
@@ -82,7 +118,6 @@ try:
 except Exception:
     logger.exception("ACTIVITY DECORATOR FAILED")
     raise
-
 
 try:
     @workflows.workflow.define(

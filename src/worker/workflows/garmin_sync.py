@@ -74,16 +74,35 @@ def _fetch_impl(days_back: int) -> dict:
 
         # Extra daily health signals (best effort per day).
         daily_hrv = {}
-        daily_vo2_max = {}
+        daily_fitness_age = {}
+        daily_spo2 = {}
         for day in _daterange(start, end):
             try:
                 daily_hrv[day.isoformat()] = client.get_daily_hrv(day.isoformat())
             except Exception:
                 logger.exception("get_daily_hrv failed for %s", day.isoformat())
             try:
-                daily_vo2_max[day.isoformat()] = client.get_daily_vo2_max(day.isoformat())
+                daily_fitness_age[day.isoformat()] = client.get_fitness_age(day.isoformat())
             except Exception:
-                logger.exception("get_daily_vo2_max failed for %s", day.isoformat())
+                logger.exception("get_fitness_age failed for %s", day.isoformat())
+            try:
+                daily_spo2[day.isoformat()] = client.get_daily_spo2(day.isoformat())
+            except Exception:
+                logger.exception("get_daily_spo2 failed for %s", day.isoformat())
+
+        # Range-based metrics: VO2 max over the whole window, HR zones once.
+        try:
+            daily_vo2_max = client.get_daily_vo2_max(
+                start.isoformat(), end.isoformat()
+            )
+        except Exception:
+            logger.exception("get_daily_vo2_max failed")
+            daily_vo2_max = {}
+        try:
+            heart_rate_zones = client.get_heart_rate_zones()
+        except Exception:
+            logger.exception("get_heart_rate_zones failed")
+            heart_rate_zones = {}
 
     return {
         "fetched_at": date.today().isoformat(),
@@ -95,7 +114,10 @@ def _fetch_impl(days_back: int) -> dict:
         "sleep_summaries": sleep_summaries,
         "daily_heart_rate": daily_heart_rate,
         "daily_hrv": daily_hrv,
+        "daily_fitness_age": daily_fitness_age,
+        "daily_spo2": daily_spo2,
         "daily_vo2_max": daily_vo2_max,
+        "heart_rate_zones": heart_rate_zones,
     }
 
 

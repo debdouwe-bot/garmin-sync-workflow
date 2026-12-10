@@ -146,7 +146,7 @@ def _parse_fit_laps(activity_id: int | str, client) -> list:
         with archive.open(fit_name) as fit_file:
             reader = fitdecode.FitReader(fit_file)
             for frame in reader:
-                if not isinstance(frame, fitdecode.records.DataMessage):
+                if not isinstance(frame, fitdecode.records.FitDataMessage):
                     continue
                 if frame.name != "lap":
                     continue

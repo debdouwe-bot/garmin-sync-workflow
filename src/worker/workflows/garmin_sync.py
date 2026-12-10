@@ -57,6 +57,7 @@ def _fetch_impl(days_back: int) -> dict:
         # Failures for a single activity must not break the whole sync.
         activity_details = {}
         activity_workouts = {}
+        activity_laps = {}
         for activity in activities or []:
             activity_id = activity.get("activityId") or activity.get("activity_id")
             if not activity_id:
@@ -71,6 +72,10 @@ def _fetch_impl(days_back: int) -> dict:
                 )
             except Exception:
                 logger.exception("get_activity_workouts failed for %s", activity_id)
+            try:
+                activity_laps[str(activity_id)] = _parse_fit_laps(activity_id, client)
+            except Exception:
+                logger.exception("parse_fit_laps failed for %s", activity_id)
 
         # Extra daily health signals (best effort per day).
         daily_hrv = {}
@@ -110,6 +115,7 @@ def _fetch_impl(days_back: int) -> dict:
         "activities": activities,
         "activity_details": activity_details,
         "activity_workouts": activity_workouts,
+        "activity_laps": activity_laps,
         "daily_summaries": daily_summaries,
         "sleep_summaries": sleep_summaries,
         "daily_heart_rate": daily_heart_rate,
@@ -119,6 +125,53 @@ def _fetch_impl(days_back: int) -> dict:
         "daily_vo2_max": daily_vo2_max,
         "heart_rate_zones": heart_rate_zones,
     }
+
+
+
+def _parse_fit_laps(activity_id: int | str, client) -> list:
+    """Download the raw activity file and extract one record per lap."""
+    import io
+    import zipfile
+
+    import fitdecode
+
+    laps = []
+    zip_bytes = client.download_activity(activity_id)
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as archive:
+        fit_name = next(
+            (n for n in archive.namelist() if n.lower().endswith(".fit")), None
+        )
+        if not fit_name:
+            return laps
+        with archive.open(fit_name) as fit_file:
+            reader = fitdecode.FitReader(fit_file)
+            for frame in reader:
+                if not isinstance(frame, fitdecode.records.DataMessage):
+                    continue
+                if frame.name != "lap":
+                    continue
+                lap = {}
+                for field in frame:
+                    if field.value is None:
+                        continue
+                    if field.name in (
+                        "message_index",
+                        "total_elapsed_time",
+                        "total_timer_time",
+                        "total_distance",
+                        "avg_speed",
+                        "max_speed",
+                        "avg_heart_rate",
+                        "max_heart_rate",
+                        "avg_cadence",
+                        "max_cadence",
+                        "total_ascent",
+                        "total_descent",
+                        "lap_trigger",
+                    ):
+                        lap[field.name] = field.value
+                laps.append(lap)
+    return laps
 
 
 def _daterange(start: date, end: date):
